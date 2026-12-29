@@ -184,12 +184,18 @@ async function lerPagina(page) {
       .map((el) => ({ url: absoluta(el.getAttribute('src') || el.dataset.src || ''), texto: limpar(el.title), contexto: titulo(el) }))
       .filter((v) => v.url && v.url !== document.baseURI);
 
+    // Cabeçalho e rodapé trazem o endereço da construtora, e não o do empreendimento.
+    let texto = document.body.innerText ?? '';
+    for (const e of document.querySelectorAll('header, footer, [data-elementor-type=header], [data-elementor-type=footer]')) {
+      if (e.innerText?.trim()) texto = texto.replace(e.innerText.trim(), () => '');
+    }
+
     const jsonLd = [...document.querySelectorAll('script[type="application/ld+json"]')].map((s) => s.textContent.slice(0, 20000));
     return {
       url: location.href,
       titulo: limpar(document.title),
       h1: limpar([...document.querySelectorAll('h1')].map((h) => h.innerText).find((t) => t?.trim()), 80),
-      texto: (document.body.innerText ?? '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').slice(0, 30000),
+      texto: texto.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').slice(0, 30000),
       links,
       imagens,
       videos,
@@ -217,6 +223,8 @@ export function extrairPorHeuristica(pagina, camposExtras = []) {
     }
   }
 
+  // Quantidade de dormitórios é um número pequeno; metragem capturada por engano é descartada.
+  const dormitorios = (v) => (v && !/\d[.,]\d|\d{2}/.test(v) ? v : null);
   const rotulosExtras = { dormitorios: 'dormit[oó]rios?|quartos?', areaPrivativa: '[aá]rea privativa', bairro: 'bairro', cidade: 'cidade' };
   return {
     nome: pagina.h1 || null,
@@ -225,7 +233,7 @@ export function extrairPorHeuristica(pagina, camposExtras = []) {
     previsaoEntrega: achar(/(?:previs[aã]o de entrega|entrega prevista|entrega)\s*(?:para|em|:)?\s*[:\n]?\s*((?:\d{1,2}\/)?\d{1,2}\/\d{4}|[a-zç]+\s*(?:de|\/)\s*\d{4}|\d{4})/i),
     condicoesPagamento: rotulado('condi[cç][oõ]es(?: de pagamento)?|forma de pagamento'),
     observacoesComerciais: rotulado('observa[cç][oõ]es'),
-    extras: Object.fromEntries(camposExtras.map((c) => [c, rotulado(rotulosExtras[c] ?? c.replace(/([A-Z])/g, ' $1').replace(/[^\wÀ-ú ]/g, '').toLowerCase())])),
+    extras: Object.fromEntries(camposExtras.map((c) => [c, (c === 'dormitorios' ? dormitorios : (v) => v)(rotulado(rotulosExtras[c] ?? c.replace(/([A-Z])/g, ' $1').replace(/[^\wÀ-ú ]/g, '').toLowerCase()))])),
   };
 }
 
@@ -296,7 +304,7 @@ export class Coletor {
       if (!aberta) {
         await pausar(env.atraso.paginaMin, env.atraso.paginaMax);
         const resposta = await navegar(page, url);
-        await exigirSemDesafio(page);
+        await exigirSemDesafio(page, { leitura: true });
         if (resposta && resposta.status() >= 400) throw new Error(`HTTP ${resposta.status()}`);
         if (logado && (await sessaoExpirada(page, construtora))) throw Object.assign(new Error('a sessão expirou durante a coleta'), { sessaoPerdida: true });
       }
