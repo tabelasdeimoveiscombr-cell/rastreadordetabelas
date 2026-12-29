@@ -82,8 +82,10 @@ const FRAMES_CAPTCHA = [
  * Detecta CAPTCHA/2FA visível. Nunca tenta resolver nem contornar.
  * Devolve a descrição do desafio ou null.
  */
-export async function detectarDesafio(page) {
-  for (const frame of page.frames()) {
+export async function detectarDesafio(page, { leitura = false } = {}) {
+  // Um widget dentro de um formulário de contato não impede ler a página pública; só importa ao enviar algo.
+  const legivel = leitura && (await page.evaluate(() => document.body.innerText.trim().length > 600).catch(() => false));
+  for (const frame of legivel ? [] : page.frames()) {
     const regra = FRAMES_CAPTCHA.find(([padrao]) => padrao.test(frame.url()));
     if (!regra) continue;
     const caixa = await frame
@@ -101,12 +103,13 @@ export async function detectarDesafio(page) {
   }
 
   return page
-    .evaluate(() => {
+    .evaluate((soBloqueio) => {
       const visivel = (el) => el && el.getBoundingClientRect().height > 0;
       const texto = (document.body?.innerText ?? '').slice(0, 5000).toLowerCase();
       if (/just a moment|um momento|attention required/i.test(document.title) && /cloudflare|verif/i.test(document.documentElement.innerHTML)) {
         return 'Verificação anti-robô (Cloudflare)';
       }
+      if (soBloqueio) return null;
       if (visivel(document.querySelector('input[autocomplete="one-time-code"]'))) return 'Código de verificação (2FA)';
       const temCampo = [...document.querySelectorAll('input:not([type=hidden])')].some(visivel);
       if (temCampo && /c[oó]digo de verifica[cç][aã]o|autentica[cç][aã]o (em|de) (dois|duas)|two-factor|digite o c[oó]digo (enviado|que enviamos)/.test(texto)) {
@@ -114,17 +117,17 @@ export async function detectarDesafio(page) {
       }
       const imagem = [...document.querySelectorAll('img')].find((i) => visivel(i) && /captcha/i.test(`${i.src} ${i.id} ${i.alt} ${i.className}`));
       return imagem ? 'CAPTCHA de imagem' : null;
-    })
+    }, legivel)
     .catch(() => null);
 }
 
 /** Dá alguns segundos para verificações automáticas terminarem e só então pede intervenção. */
-export async function exigirSemDesafio(page) {
+export async function exigirSemDesafio(page, opcoes) {
   for (let i = 0; i < 4; i += 1) {
-    if (!(await detectarDesafio(page))) return;
+    if (!(await detectarDesafio(page, opcoes))) return;
     await page.waitForTimeout(1500);
   }
-  const desafio = await detectarDesafio(page);
+  const desafio = await detectarDesafio(page, opcoes);
   if (desafio) throw new IntervencaoNecessaria(desafio);
 }
 
