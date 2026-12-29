@@ -5,7 +5,13 @@ Coleta uma vez por dia tabelas de preços, plantas, fotos, vídeos e dados comer
 > **Deixe este repositório privado** (Settings > General > Danger Zone > Change visibility).
 > Em repositório público, o workflow roda, mas não publica arquivos, logs nem manifesto, para não expor tabelas e dados de parceiros.
 
-## 1. Rodar no Codespaces
+## Painel
+
+<https://rastreador-tabelas.tabelasdeimoveis-com-br.workers.dev> (Cloudflare Workers + KV, plano gratuito). Tabelas e PDFs ficam guardados no painel; fotos são exibidas a partir do site da construtora. O GitHub Actions envia os dados ao final de cada coleta, usando o token temporário do próprio GitHub.
+
+Para usar sem terminal, vá em **Actions > Coleta diária > Run workflow** e escolha a ação: coletar, simular cadastro, enviar cadastro ou testar sessões.
+
+## 1. Rodar no Codespaces ou no computador (opcional)
 
 1. **Code > Codespaces > Create codespace on main**. As dependências e o Chromium são instalados sozinhos. Se precisar repetir:
 
