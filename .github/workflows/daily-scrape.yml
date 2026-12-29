@@ -1,0 +1,152 @@
+name: Coleta diária
+
+on:
+  schedule:
+    - cron: '0 11 * * *' # 08h em Brasília
+  workflow_dispatch:
+    inputs:
+      acao:
+        description: 'O que fazer'
+        type: choice
+        default: coletar
+        options:
+          - coletar
+          - simular cadastro
+          - enviar cadastro
+          - testar sessoes
+      construtora:
+        description: 'ID de uma construtora (vazio = todas)'
+        required: false
+        type: string
+      rebaixar:
+        description: 'Baixar tudo de novo, e não só o que mudou'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: coleta-diaria
+  cancel-in-progress: false
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      # Secret com o conteúdo inteiro do seu .env
+      DOTENV: ${{ secrets.DOTENV }}
+      # Secret com uma senha longa, usada para criptografar as sessões salvas
+      SESSIONS_KEY: ${{ secrets.SESSIONS_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Verificar se o repositório é privado
+        id: repo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          privado=$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)
+          echo "privado=$privado" >> "$GITHUB_OUTPUT"
+          if [ "$privado" != "true" ]; then
+            echo "::warning::Repositório público: arquivos baixados, screenshots, logs e manifesto NÃO serão publicados. Torne o repositório privado para guardá-los."
+          fi
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run install:browsers
+
+      - name: Restaurar sessões criptografadas
+        if: env.SESSIONS_KEY != ''
+        uses: actions/cache/restore@v6
+        with:
+          path: sessions.enc
+          key: sessions-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: sessions-
+
+      - name: Preparar .env e sessões
+        run: |
+          umask 077
+          if [ -n "$DOTENV" ]; then
+            printf '%s\n' "$DOTENV" > .env
+          else
+            echo "::warning::Secret DOTENV ausente: só páginas públicas serão coletadas, sem IA."
+          fi
+          if [ -n "$SESSIONS_KEY" ] && [ -f sessions.enc ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -pass env:SESSIONS_KEY -in sessions.enc | tar xz \
+              || { echo "::warning::Sessões não puderam ser lidas; o login será refeito."; rm -rf sessions; }
+          fi
+
+      - name: Executar
+        env:
+          ACAO: ${{ inputs.acao || 'coletar' }}
+          CONSTRUTORA: ${{ inputs.construtora }}
+          REBAIXAR_AUSENTES: ${{ inputs.rebaixar && 'true' || 'false' }}
+        run: |
+          alvo=()
+          if [ -n "$CONSTRUTORA" ]; then alvo=(--id "$CONSTRUTORA"); fi
+          todas=("${alvo[@]}")
+          if [ -z "$CONSTRUTORA" ]; then todas=(--todas); fi
+          case "$ACAO" in
+            'simular cadastro') npm run onboard -- "${todas[@]}" --simular ;;
+            'enviar cadastro') npm run onboard -- "${todas[@]}" ;;
+            'testar sessoes') npm run check-sessions -- "${alvo[@]}" ;;
+            *) npm run scrape -- "${alvo[@]}" ;;
+          esac
+
+      - name: Criptografar sessões
+        if: always() && env.SESSIONS_KEY != ''
+        run: |
+          rm -f sessions.enc
+          if [ -d sessions ]; then
+            tar cz sessions | openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:SESSIONS_KEY -out sessions.enc
+          fi
+
+      - name: Salvar sessões
+        if: always() && env.SESSIONS_KEY != '' && hashFiles('sessions.enc') != ''
+        uses: actions/cache/save@v6
+        with:
+          path: sessions.enc
+          key: sessions-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Publicar arquivos baixados
+        id: materiais
+        if: always() && steps.repo.outputs.privado == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: materiais-${{ github.run_number }}-${{ github.run_attempt }}
+          path: downloads/
+          if-no-files-found: ignore
+          retention-days: 90
+
+      - name: Publicar logs e screenshots
+        if: always() && steps.repo.outputs.privado == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: logs-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            logs/
+            data/
+          if-no-files-found: ignore
+          retention-days: 30
+
+      # Só registra o que foi publicado com sucesso no passo de materiais.
+      # Para desligar: Settings > Secrets and variables > Actions > Variables > COMMIT_MANIFESTO = false
+      - name: Commit do manifesto
+        if: ${{ !cancelled() && steps.materiais.outcome == 'success' && vars.COMMIT_MANIFESTO != 'false' }}
+        run: |
+          [ -d data ] || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet && exit 0
+          git commit -m "Atualiza manifesto da coleta"
+          git pull --rebase
+          git push
