@@ -26,6 +26,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 concurrency:
   group: coleta-diaria
@@ -137,10 +138,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-      # Só registra o que foi publicado com sucesso no passo de materiais.
+      - name: Atualizar painel no Cloudflare
+        id: painel
+        if: ${{ !cancelled() }}
+        env:
+          PAINEL_URL: https://rastreador-tabelas.tabelasdeimoveis-com-br.workers.dev
+        run: node src/storage/cloudflare.js
+
+      # Só registra o que chegou ao painel e aos materiais.
       # Para desligar: Settings > Secrets and variables > Actions > Variables > COMMIT_MANIFESTO = false
       - name: Commit do manifesto
-        if: ${{ !cancelled() && steps.materiais.outcome == 'success' && vars.COMMIT_MANIFESTO != 'false' }}
+        if: ${{ !cancelled() && steps.materiais.outcome == 'success' && steps.painel.outcome == 'success' && vars.COMMIT_MANIFESTO != 'false' }}
         run: |
           [ -d data ] || exit 0
           git config user.name "github-actions[bot]"
