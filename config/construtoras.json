@@ -1,0 +1,52 @@
+{
+  "construtoras": [
+    {
+      "id": "credlar",
+      "nome": "Credlar Construtora",
+      "urlBase": "https://credlarconstrutora.com.br/",
+      "urlLogin": "https://credlarconstrutora.com.br/corretor/login",
+      "urlCadastro": "https://credlarconstrutora.com.br/corretor/cadastro",
+      "urlTabelas": "https://credlarconstrutora.com.br/corretor",
+      "urlsPublicas": ["https://credlarconstrutora.com.br/imoveis"],
+      "status": "ativo",
+      "tipoAcesso": "login",
+      "requerAprovacao": true,
+      "seletoresCustomizados": {
+        "padraoEmpreendimento": "/imoveis/(?!cidade/|bairro)[^/]+/?$"
+      },
+      "camposExtras": ["bairro", "dormitorios", "areaPrivativa"]
+    },
+    {
+      "id": "construmoura",
+      "nome": "Construmoura Construtora",
+      "urlBase": "https://construmoura.com.br/",
+      "urlLogin": "https://construmoura.com.br/imobiliarias-2/",
+      "urlCadastro": "https://construmoura.com.br/corretores-e-imobiliarias-cadastro/",
+      "urlTabelas": "https://construmoura.com.br/imobiliarias-2/",
+      "urlsPublicas": ["https://construmoura.com.br/todos/"],
+      "status": "ativo",
+      "tipoAcesso": "senha",
+      "requerAprovacao": true,
+      "seletoresCustomizados": {
+        "padraoEmpreendimento": "/empreendimento/[^/]+/?$"
+      },
+      "camposExtras": ["cidade", "bairro", "dormitorios"]
+    },
+    {
+      "id": "martino",
+      "nome": "Martino Construtora",
+      "urlBase": "https://construtoramartino.com.br/",
+      "urlLogin": null,
+      "urlCadastro": null,
+      "urlTabelas": null,
+      "urlsPublicas": ["https://construtoramartino.com.br/empreendimentos/"],
+      "status": "ativo",
+      "tipoAcesso": "publico",
+      "requerAprovacao": false,
+      "seletoresCustomizados": {
+        "padraoEmpreendimento": "/empreendimentos/[^/]+/?$"
+      },
+      "camposExtras": ["bairro", "dormitorios"]
+    }
+  ]
+}

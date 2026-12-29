@@ -1,0 +1,21 @@
+{
+  "name": "rastreador-de-tabelas",
+  "version": "1.0.0",
+  "description": "Coleta diária de tabelas, plantas, fotos, vídeos e dados comerciais em portais de construtoras.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "start": "node src/index.js scrape",
+    "scrape": "node src/index.js scrape",
+    "onboard": "node src/index.js onboard",
+    "check-sessions": "node src/index.js check-sessions",
+    "install:browsers": "playwright install --with-deps chromium",
+    "check": "node --check src/index.js && node --check src/config/env.js && node --check src/llm/provider.js && node --check src/browser/forms.js && node --check src/browser/sessionManager.js && node --check src/onboarding/register.js && node --check src/scrapers/assetCollector.js && node --check src/storage/manifest.js && node --check src/utils/logger.js"
+  },
+  "dependencies": {
+    "playwright": "^1.56.0"
+  }
+}
